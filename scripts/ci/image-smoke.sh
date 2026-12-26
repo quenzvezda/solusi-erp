@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Uji image dengan pembatasan yang sama seperti di production: bukan root, root
-# filesystem read-only, tanpa capability, dan memori dibatasi. MinIO harus sudah
-# berjalan di localhost:9000.
+# filesystem read-only, tanpa capability, dan memori dibatasi. Service
+# storage dari docker-compose.yml harus sudah berjalan di localhost:9000.
 #   image-smoke.sh <image>
 set -euo pipefail
 IMAGE=${1:?image}

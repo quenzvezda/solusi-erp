@@ -293,8 +293,8 @@ jobs:
       - name: Make scripts executable
         run: chmod +x mvnw e2e-tests/scripts/run-e2e.sh
 
-      - name: Start MinIO for E2E
-        uses: ./.github/actions/start-minio
+      - name: Start object storage for E2E
+        run: docker compose --env-file .env.example up -d --wait storage
 
       - name: Run Playwright E2E via shared runner
         run: |
