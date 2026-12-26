@@ -1,7 +1,7 @@
 # Development Setup Guide: Windows (Local Development Environment)
 
 > **Target**: Windows developer machine (Windows 10/11) dengan development tools
-> **Outcome**: Complete dev environment with MinIO, MariaDB, Spring Boot for local testing
+> **Outcome**: Complete dev environment with object storage, MariaDB, Spring Boot for local testing
 > **Time**: ~30-45 min
 
 ## Current repo flow (Docker Compose)
@@ -12,7 +12,7 @@ This project now uses Docker Compose for local services, so the fastest path is:
 2. Copy `.env.example` to `.env`
 3. Create the storage folders if they do not exist:
    ```powershell
-   New-Item -ItemType Directory -Force data\minio, data\mariadb | Out-Null
+   New-Item -ItemType Directory -Force data\storage, data\mariadb | Out-Null
    ```
 4. Start services:
    ```powershell
@@ -26,35 +26,25 @@ This project now uses Docker Compose for local services, so the fastest path is:
    ```powershell
    mvn spring-boot:run
    ```
-7. Open MinIO console: `http://localhost:9001`
-   - Login: `minioadmin / minioadmin`
-   - API: `http://localhost:9000`
+7. Check object storage: `curl.exe -i http://localhost:9000/health` returns `200 OK`
 
-If MinIO returns 401 or storage errors, restart after the `data\minio` folder exists.
+## Object storage
 
-## Bucket setup
+`docker compose` runs [Versity Gateway](https://github.com/versity/versitygw), an S3-compatible server, on `http://localhost:9000`. It replaces MinIO, whose images and binaries are no longer published. The app still uses the MinIO Java SDK, so its settings keep the `MINIO_` prefix.
 
-The app should create the bucket automatically on first startup if it does not exist.
+- The app creates the `approval-signatures` bucket on startup. If you use another name, set `MINIO_BUCKET_SIGNATURES` in `.env`.
+- There is no web console. Objects are plain files in `data\storage`, so open them directly.
+- Copy that folder only with care: the content type is stored in extended attributes, which Windows Explorer does not copy.
 
-**Canonical bucket name:** `approval-signatures`
+### Coming from MinIO
 
-If auto-create fails and you need to provision it manually:
+The old container still holds port 9000. Remove it once, then start the new one:
+
 ```powershell
-# If mc is not installed yet, download it first:
-# Invoke-WebRequest -Uri https://dl.min.io/client/mc/release/windows-amd64/mc.exe -OutFile mc.exe
-# .\mc.exe alias set erp-minio http://localhost:9000 minioadmin minioadmin
-
-# Point mc to local MinIO
-mc alias set erp-minio http://localhost:9000 minioadmin minioadmin
-
-# Create the bucket expected by the ERP app
-mc mb --ignore-existing erp-minio/approval-signatures
-
-# Verify
-mc ls erp-minio
+docker compose up -d --remove-orphans
 ```
 
-If you use a different bucket name, update `.env` and Spring Boot config to match exactly.
+The new server cannot read the old MinIO data folder. Local signatures made before the switch will not load; create new ones. Delete the old folder when you no longer need it.
 
 ---
 
@@ -149,102 +139,15 @@ mysql -u erp_user -p -e "SELECT DATABASE();"
 # Enter password when prompted
 ```
 
-### Phase 3: Setup MinIO for Windows Development
+### Phase 3: Start Object Storage
 
-#### 3.1 Download MinIO Windows Binary
+The storage server runs in Docker, also when the rest is installed natively. From the project root, with `.env` in place:
 
-```bash
-# Create directory for MinIO
-mkdir "C:\minio"
-cd C:\minio
+```powershell
+docker compose up -d storage
 
-# Download MinIO binary (via PowerShell)
-$url = "https://dl.min.io/server/minio/release/windows-amd64/minio.exe"
-Invoke-WebRequest -Uri $url -OutFile minio.exe
-
-# Verify download
-ls minio.exe
-```
-
-#### 3.2 Create Storage Directory
-
-```bash
-# Create storage directory
-mkdir "C:\erp-storage"
-mkdir "C:\erp-storage\approval-signatures"
-
-# Verify
-ls "C:\erp-storage"
-```
-
-#### 3.3 Create MinIO Batch File (Auto-Start)
-
-```batch
-# Create file: C:\minio\start-minio.bat
-
-@echo off
-REM MinIO Server for Development
-cd /d "C:\minio"
-setlocal enabledelayedexpansion
-
-REM Set environment variables
-set MINIO_ACCESS_KEY=minioadmin
-set MINIO_SECRET_KEY=minioadmin
-set MINIO_REGION=us-east-1
-
-REM Run MinIO
-echo Starting MinIO server...
-minio.exe server "C:\erp-storage"
-
-pause
-```
-
-#### 3.4 Create Windows Task Scheduler Entry (Optional Auto-Start)
-
-```batch
-# In PowerShell (as Administrator):
-# This will run MinIO automatically on login
-
-$TaskName = "MinIO-Dev-Server"
-$TaskPath = "C:\minio\start-minio.bat"
-
-# Create trigger (at login)
-$Trigger = New-ScheduledTaskTrigger -AtLogon
-
-# Create action
-$Action = New-ScheduledTaskAction -Execute $TaskPath -WorkingDirectory "C:\minio"
-
-# Register task
-Register-ScheduledTask -TaskName $TaskName -Trigger $Trigger -Action $Action -Force
-
-# Verify
-Get-ScheduledTask -TaskName $TaskName
-```
-
-#### 3.5 Start MinIO Manually (Development)
-
-```batch
-# Double-click C:\minio\start-minio.bat
-# OR from PowerShell:
-
-cd C:\minio
-$env:MINIO_ACCESS_KEY="minioadmin"
-$env:MINIO_SECRET_KEY="minioadmin"
-.\minio.exe server "C:\erp-storage"
-
-# MinIO will start on http://localhost:9000
-```
-
-#### 3.6 Verify MinIO Running
-
-```bash
-# In new PowerShell/CMD window:
-curl http://localhost:9000/minio/health/live
-
-# Expected: {"status":"ok"} or similar
-
-# Or visit in browser:
-http://localhost:9000/minio/health/live
+# Verify: expected output is 200
+curl.exe -s -o NUL -w "%{http_code}" http://localhost:9000/health
 ```
 
 ### Phase 4: Configure Spring Boot Application
@@ -278,16 +181,12 @@ logging.level.root=INFO
 logging.level.com.solusi.erp=DEBUG
 logging.level.org.springframework.web=DEBUG
 
-# MinIO Storage (Local)
-storage.provider=minio
-storage.minio.endpoint=http://localhost:9000
-storage.minio.access-key=minioadmin
-storage.minio.secret-key=minioadmin
-storage.minio.bucket=approval-signatures
-storage.minio.region=us-east-1
-storage.minio.secure=false
-storage.minio.max-file-size=5242880
-storage.minio.expiration-minutes=15
+# Object Storage (Local)
+minio.endpoint=http://localhost:9000
+minio.presigned-endpoint=http://localhost:9000
+minio.access-key=minioadmin
+minio.secret-key=minioadmin
+minio.buckets.signatures=approval-signatures
 ```
 
 #### 4.2 Add to application.yaml (if used)
@@ -300,15 +199,13 @@ spring:
   profiles:
     active: dev
 
-storage:
-  provider: minio
-  minio:
-    endpoint: http://localhost:9000
-    access-key: minioadmin
-    secret-key: minioadmin
-    bucket: approval-signatures
-    region: us-east-1
-    secure: false
+minio:
+  endpoint: http://localhost:9000
+  presigned-endpoint: http://localhost:9000
+  access-key: minioadmin
+  secret-key: minioadmin
+  buckets:
+    signatures: approval-signatures
 ```
 
 ### Phase 5: Run Application in IDE
@@ -359,8 +256,8 @@ storage:
 # Test database connection
 mysql -u erp_user -p solusi_erp_db -e "SELECT 1;"
 
-# Test MinIO running
-curl http://localhost:9000/minio/health/live
+# Test object storage
+curl.exe -i http://localhost:9000/health
 
 # Test Spring Boot running
 curl http://localhost:8080/health
@@ -410,18 +307,17 @@ services:
     networks:
       - erp-dev
 
-  minio:
-    image: minio/minio:latest
-    container_name: erp-minio-dev
+  storage:
+    image: versity/versitygw:v1.12.0
+    container_name: erp-storage-dev
     environment:
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
+      ROOT_ACCESS_KEY: minioadmin
+      ROOT_SECRET_KEY: minioadmin
     ports:
       - "9000:9000"
-      - "9001:9001"
     volumes:
       - erp-storage:/data
-    command: server /data --console-address ":9001"
+    command: ["--port", ":9000", "--health", "/health", "posix", "/data"]
     networks:
       - erp-dev
 
@@ -459,26 +355,23 @@ spring.datasource.url=jdbc:mariadb://localhost:3306/solusi_erp_db
 spring.datasource.username=erp_user
 spring.datasource.password=erp_password
 
-storage.minio.endpoint=http://localhost:9000
-storage.minio.access-key=minioadmin
-storage.minio.secret-key=minioadmin
+minio.endpoint=http://localhost:9000
+minio.presigned-endpoint=http://localhost:9000
+minio.access-key=minioadmin
+minio.secret-key=minioadmin
 ```
 
 ---
 
-## Option C: Quick Start (SQL Server + External MinIO)
+## Option C: Quick Start (Minimal Setup)
 
 For minimal setup:
 
 ```bash
 # 1. Install Java 21 only (from Phase 1 above)
 # 2. Install MariaDB only (from Phase 2 above)
-# 3. Connect to your VPS MinIO
-
-# application-dev.properties
-storage.minio.endpoint=http://your-vps-ip:9000
-storage.minio.access-key=minioadmin
-storage.minio.secret-key=minioadmin
+# 3. Start object storage (from project root, needs Docker Desktop)
+docker compose up -d storage
 ```
 
 ---
@@ -491,7 +384,8 @@ storage.minio.secret-key=minioadmin
 # 1. Start MariaDB (if not auto-starting)
 net start MariaDB
 
-# 2. Start MinIO (double-click start-minio.bat or run PowerShell command)
+# 2. Start object storage
+docker compose up -d storage
 
 # 3. Run application in IDE
 # Or: .\mvnw clean spring-boot:run
@@ -510,8 +404,8 @@ curl -X POST http://localhost:8080/api/approvals/signatures/upload `
   -F "signature=@C:\test-signature.png" `
   -F "approvalRequestId=1"
 
-# 3. Verify in MinIO
-ls "C:\erp-storage\approval-signatures"
+# 3. Verify in object storage
+Get-ChildItem data\storage\approval-signatures -Recurse -Filter *.png
 ```
 
 ### Database Operations
@@ -540,8 +434,8 @@ mysql -u erp_user -p solusi_erp_db < backup.sql
 # Or file-based logs (if configured)
 Get-Content "logs/application.log" -Tail 50
 
-# Or MinIO logs
-Get-Content "C:\minio\minio.log" -Tail 50
+# Or object storage logs
+docker compose logs --tail 50 storage
 ```
 
 ---
@@ -574,17 +468,15 @@ mysql -u root -p -h localhost
 # Verify credentials in application.properties
 ```
 
-### Issue: "MinIO not accessible"
+### Issue: "Object storage not accessible"
 
-```bash
-# Verify MinIO process running
-Get-Process minio* 
+```powershell
+# Check status and logs
+docker compose ps storage
+docker compose logs --tail 50 storage
 
-# Check if port 9000 available
+# Check what is using port 9000
 netstat -ano | findstr :9000
-
-# Restart MinIO
-# Kill process and restart start-minio.bat
 ```
 
 ### Issue: "Out of memory"
@@ -602,8 +494,8 @@ netstat -ano | findstr :9000
 ## Performance Tips
 
 1. **Use SSD**: Development on SSD significantly faster than HDD
-2. **Allocate RAM**: Allocate 2-4GB to MariaDB and MinIO combined
-3. **Exclude from Antivirus**: Exclude C:\minio and database folder from antivirus scanning
+2. **Allocate RAM**: Allocate 2-4GB to MariaDB
+3. **Exclude from Antivirus**: Exclude the project `data` folder and database folder from antivirus scanning
 4. **Clean up databases**: Periodically delete test data to keep database size small
 5. **Use IDE debugging**: IntelliJ/Eclipse debugging faster than print logging
 
@@ -657,11 +549,11 @@ Launch configuration (.vscode/launch.json):
 ```bash
 # Start services
 net start MariaDB              # Start MariaDB
-C:\minio\start-minio.bat       # Start MinIO
+docker compose up -d storage   # Start object storage
 
 # Stop services
 net stop MariaDB
-# Close MinIO window or taskkill /F /IM minio.exe
+docker compose stop storage
 
 # Database
 mysql -u erp_user -p solusi_erp_db
@@ -674,7 +566,7 @@ mysqldump -u erp_user -p solusi_erp_db > backup.sql
 
 # Check ports
 netstat -ano | findstr :8080   # Spring Boot
-netstat -ano | findstr :9000   # MinIO
+netstat -ano | findstr :9000   # Object storage
 netstat -ano | findstr :3306   # MariaDB
 ```
 
@@ -687,9 +579,7 @@ Option A: Full Setup
 ☐ Java 21 installed
 ☐ MariaDB installed & running
 ☐ Database created
-☐ MinIO downloaded
-☐ Storage directory created
-☐ start-minio.bat created
+☐ Object storage running: docker compose ps storage
 ☐ application-dev.properties created
 ☐ Spring Boot runs and connects to services
 ☐ Can upload signature files
@@ -704,7 +594,7 @@ Option B: Docker Setup
 Option C: Quick Start
 ☐ Java 21 installed
 ☐ MariaDB installed locally
-☐ VPS MinIO endpoint configured
+☐ Object storage running
 ☐ Ready to develop
 ```
 
@@ -722,6 +612,6 @@ Option C: Quick Start
 
 ---
 
-*Last Updated: 2026-04-04*
+*Last Updated: 2026-12-26*
 *For: Solusi Program ERP Development*
 *Guide: Windows Local Development Environment*

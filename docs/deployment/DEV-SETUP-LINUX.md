@@ -1,7 +1,7 @@
 # Development Setup Guide: Linux (Ubuntu/Debian)
 
 > **Target**: Linux developer machine (Ubuntu 20.04+) dengan development tools
-> **Outcome**: Complete dev environment with MinIO, MariaDB, Spring Boot for local testing
+> **Outcome**: Complete dev environment with object storage, MariaDB, Spring Boot for local testing
 > **Time**: ~30-45 min
 
 ## Current repo flow (Docker Compose)
@@ -16,7 +16,7 @@ This project now uses Docker Compose for local services, so the fastest path is:
 2. Copy `.env.example` to `.env`
 3. Create the storage folders if they do not exist:
    ```bash
-   mkdir -p data/minio data/mariadb
+   mkdir -p data/storage data/mariadb
    ```
 4. Start services:
    ```bash
@@ -30,35 +30,25 @@ This project now uses Docker Compose for local services, so the fastest path is:
    ```bash
    mvn spring-boot:run
    ```
-7. Open MinIO console: `http://localhost:9001`
-   - Login: `minioadmin / minioadmin`
-   - API: `http://localhost:9000`
+7. Check object storage: `curl -i http://localhost:9000/health` returns `200 OK`
 
-If MinIO returns 401 or storage errors, restart after the `data/minio` folder exists.
+## Object storage
 
-## Bucket setup
+`docker compose` runs [Versity Gateway](https://github.com/versity/versitygw), an S3-compatible server, on `http://localhost:9000`. It replaces MinIO, whose images and binaries are no longer published. The app still uses the MinIO Java SDK, so its settings keep the `MINIO_` prefix.
 
-The app should create the bucket automatically on first startup if it does not exist.
+- The app creates the `approval-signatures` bucket on startup. If you use another name, set `MINIO_BUCKET_SIGNATURES` in `.env`.
+- There is no web console. Objects are plain files in `data/storage`, so open them directly.
+- Copy that folder only with tools that keep extended attributes (`cp -a`, `tar --xattrs`). The content type is stored there.
 
-**Canonical bucket name:** `approval-signatures`
+### Coming from MinIO
 
-If auto-create fails and you need to provision it manually:
+The old container still holds port 9000. Remove it once, then start the new one:
+
 ```bash
-# If mc is not installed yet, download it first:
-# curl -LO https://dl.min.io/client/mc/release/linux-amd64/mc
-# chmod +x mc && sudo mv mc /usr/local/bin/
-
-# Point mc to local MinIO
-mc alias set erp-minio http://localhost:9000 minioadmin minioadmin
-
-# Create the bucket expected by the ERP app
-mc mb --ignore-existing erp-minio/approval-signatures
-
-# Verify
-mc ls erp-minio
+docker compose up -d --remove-orphans
 ```
 
-If you use a different bucket name, update `.env` and Spring Boot config to match exactly.
+The new server cannot read the old MinIO data folder. Local signatures made before the switch will not load; create new ones. Delete the old folder when you no longer need it.
 
 ---
 
@@ -176,80 +166,15 @@ mysql -u erp_user -p -e "SELECT DATABASE();"
 # Enter password when prompted
 ```
 
-### Phase 4: Setup MinIO for Linux Development
+### Phase 4: Start Object Storage
 
-#### 4.1 Download MinIO Binary
-
-```bash
-# Create directory
-mkdir -p ~/minio-dev
-cd ~/minio-dev
-
-# Download MinIO
-wget https://dl.min.io/server/minio/release/linux-amd64/minio
-
-# Make executable
-chmod +x minio
-
-# Verify
-./minio --version
-# Expected: minio version RELEASE.2026-04-04T...
-```
-
-#### 4.2 Create Storage Directory
+The storage server runs in Docker, also when the rest is installed natively. From the project root, with `.env` in place:
 
 ```bash
-# Create storage directory
-mkdir -p ~/erp-storage/approval-signatures
+docker compose up -d storage
 
-# Verify
-ls -la ~/erp-storage/
-```
-
-#### 4.3 Create MinIO Start Script
-
-```bash
-# Create startup script
-cat > ~/minio-dev/start-minio.sh << 'EOF'
-#!/bin/bash
-
-# MinIO development server
-
-export MINIO_ACCESS_KEY=minioadmin
-export MINIO_SECRET_KEY=minioadmin
-export MINIO_REGION=us-east-1
-
-cd ~/minio-dev
-./minio server ~/erp-storage
-
-EOF
-
-# Make executable
-chmod +x ~/minio-dev/start-minio.sh
-```
-
-#### 4.4 Start MinIO (Development)
-
-```bash
-# Method 1: Foreground (with logs)
-~/minio-dev/start-minio.sh
-
-# Method 2: Background
-nohup ~/minio-dev/start-minio.sh > ~/minio-dev/minio.log 2>&1 &
-
-# Method 3: Screen or tmux session
-screen -S minio ~/minio-dev/start-minio.sh
-```
-
-#### 4.5 Verify MinIO Running
-
-```bash
-# Check health
-curl -s http://localhost:9000/minio/health/live | jq .
-# Expected: {"status":"ok"}
-
-# Or simple check
-curl -s http://localhost:9000/minio/health/live
+# Verify: expected output is 200
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9000/health
 ```
 
 ### Phase 5: Configure Spring Boot Application
@@ -283,16 +208,12 @@ logging.level.root=INFO
 logging.level.com.solusi.erp=DEBUG
 logging.level.org.springframework.web=DEBUG
 
-# MinIO Storage (Local)
-storage.provider=minio
-storage.minio.endpoint=http://localhost:9000
-storage.minio.access-key=minioadmin
-storage.minio.secret-key=minioadmin
-storage.minio.bucket=approval-signatures
-storage.minio.region=us-east-1
-storage.minio.secure=false
-storage.minio.max-file-size=5242880
-storage.minio.expiration-minutes=15
+# Object Storage (Local)
+minio.endpoint=http://localhost:9000
+minio.presigned-endpoint=http://localhost:9000
+minio.access-key=minioadmin
+minio.secret-key=minioadmin
+minio.buckets.signatures=approval-signatures
 EOF
 ```
 
@@ -304,15 +225,13 @@ spring:
   profiles:
     active: dev
 
-storage:
-  provider: minio
-  minio:
-    endpoint: http://localhost:9000
-    access-key: minioadmin
-    secret-key: minioadmin
-    bucket: approval-signatures
-    region: us-east-1
-    secure: false
+minio:
+  endpoint: http://localhost:9000
+  presigned-endpoint: http://localhost:9000
+  access-key: minioadmin
+  secret-key: minioadmin
+  buckets:
+    signatures: approval-signatures
 ```
 
 ### Phase 6: Run Application
@@ -366,8 +285,8 @@ java -jar target/solusi-program-erp-*.jar --spring.profiles.active=dev
 # Test MariaDB
 mysql -u erp_user -p solusi_erp_db -e "SELECT 1;"
 
-# Test MinIO running
-curl http://localhost:9000/minio/health/live
+# Test object storage
+curl -i http://localhost:9000/health
 
 # Test Spring Boot
 curl http://localhost:8080/health
@@ -422,18 +341,17 @@ services:
     networks:
       - erp-dev
 
-  minio:
-    image: minio/minio:latest
-    container_name: erp-minio-dev
+  storage:
+    image: versity/versitygw:v1.12.0
+    container_name: erp-storage-dev
     environment:
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
+      ROOT_ACCESS_KEY: minioadmin
+      ROOT_SECRET_KEY: minioadmin
     ports:
       - "9000:9000"
-      - "9001:9001"
     volumes:
       - erp-storage:/data
-    command: server /data --console-address ":9001"
+    command: ["--port", ":9000", "--health", "/health", "posix", "/data"]
     networks:
       - erp-dev
 
@@ -477,9 +395,8 @@ sudo apt install -y mariadb-server
 
 # 3. Create database (from Phase 3.3 above)
 
-# 4. Point to VPS MinIO
-# Edit application-dev.properties:
-storage.minio.endpoint=http://your-vps-ip:9000
+# 4. Start object storage (from project root, needs Docker)
+docker compose up -d storage
 
 # 5. Run application
 ./mvnw clean spring-boot:run
@@ -495,9 +412,8 @@ storage.minio.endpoint=http://your-vps-ip:9000
 # Terminal 1: Start MariaDB (auto-starts, verify it)
 sudo systemctl status mariadb
 
-# Terminal 2: Start MinIO
-~/minio-dev/start-minio.sh
-# Or in background: nohup ~/minio-dev/start-minio.sh > ~/minio-dev/minio.log 2>&1 &
+# Terminal 2: Start object storage
+docker compose up -d storage
 
 # Terminal 3: Run application
 ./mvnw clean spring-boot:run
@@ -515,8 +431,8 @@ curl -X POST http://localhost:8080/api/approvals/signatures/upload \
   -F "signature=@/tmp/test-sig.png" \
   -F "approvalRequestId=1"
 
-# Verify in MinIO
-ls ~/erp-storage/approval-signatures/
+# Verify in object storage
+find data/storage/approval-signatures -name '*.png'
 ```
 
 ### Database Operations
@@ -553,8 +469,8 @@ tail -f nohup.out
 # Or use journalctl (if installed)
 journalctl -u erp -f
 
-# MinIO logs
-tail -f ~/minio-dev/minio.log
+# Object storage logs
+docker compose logs -f storage
 
 # MariaDB logs
 sudo journalctl -u mariadb -f
@@ -563,8 +479,8 @@ sudo journalctl -u mariadb -f
 ### Stopping Services
 
 ```bash
-# Stop MinIO
-pkill minio
+# Stop object storage
+docker compose stop storage
 
 # Stop MariaDB
 sudo systemctl stop mariadb
@@ -603,20 +519,15 @@ mysql -u erp_user -p -h localhost
 mysql -u erp_user -p -e "SHOW DATABASES;"
 ```
 
-### Issue: "MinIO not accessible"
+### Issue: "Object storage not accessible"
 
 ```bash
-# Check if running
-ps aux | grep minio
+# Check status and logs
+docker compose ps storage
+docker compose logs --tail 50 storage
 
-# Check port
-netstat -tlnp | grep 9000
-
-# Check health
-curl http://localhost:9000/minio/health/live
-
-# Check logs
-tail ~/minio-dev/minio.log
+# Check what is using port 9000
+ss -tlnp | grep 9000
 ```
 
 ### Issue: "Out of memory"
@@ -630,16 +541,9 @@ export MAVEN_OPTS="-Xmx2048m"
 # VM options: -Xmx2048m
 ```
 
-### Issue: "Permission denied" for MinIO
+### Issue: storage exits with an xattr error
 
-```bash
-# Fix permissions
-chmod +x ~/minio-dev/minio
-chmod +x ~/minio-dev/start-minio.sh
-
-# Or run with bash
-bash ~/minio-dev/start-minio.sh
-```
+The filesystem that holds `data/storage` does not support extended attributes. Move the project to ext4, XFS, or Btrfs.
 
 ---
 
@@ -725,10 +629,10 @@ mysql -u erp_user -p solusi_erp_db
 sudo systemctl status mariadb
 sudo systemctl restart mariadb
 
-# MinIO
-~/minio-dev/start-minio.sh
-curl http://localhost:9000/minio/health/live
-pkill minio
+# Object storage
+docker compose up -d storage
+curl -i http://localhost:9000/health
+docker compose stop storage
 
 # Maven
 ./mvnw clean compile
@@ -753,9 +657,7 @@ Option A: Full Setup
 ☐ Java 21 installed
 ☐ MariaDB installed & running
 ☐ Database created
-☐ MinIO downloaded
-☐ Storage directory created
-☐ start-minio.sh created and executable
+☐ Object storage running: docker compose ps storage
 ☐ application-dev.properties created
 ☐ Spring Boot runs and connects
 ☐ Can upload signature files
@@ -770,7 +672,7 @@ Option B: Docker Setup
 Option C: Quick Start
 ☐ Java 21 installed
 ☐ MariaDB installed locally
-☐ VPS MinIO endpoint configured
+☐ Object storage running
 ☐ Application running
 ☐ Ready to develop
 ```
@@ -791,13 +693,13 @@ Option C: Quick Start
 
 - [Spring Boot Documentation](https://spring.io/projects/spring-boot)
 - [MariaDB Documentation](https://mariadb.com/kb/en/)
-- [MinIO Documentation](https://docs.min.io/)
+- [Versity Gateway Documentation](https://github.com/versity/versitygw/wiki)
 - [Maven Documentation](https://maven.apache.org/)
 
 **Happy coding! 🚀**
 
 ---
 
-*Last Updated: 2026-04-04*
+*Last Updated: 2026-12-26*
 *For: Solusi Program ERP Development*
 *Guide: Linux Local Development Environment*
