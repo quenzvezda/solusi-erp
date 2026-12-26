@@ -251,7 +251,8 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────
   e2e-tests:
     name: E2E Tests (Playwright)
-    runs-on: ubuntu-latest
+    # Playwright in package-lock.json does not support Ubuntu 26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [full-tests]
     if: |
