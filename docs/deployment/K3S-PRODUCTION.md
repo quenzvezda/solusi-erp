@@ -21,10 +21,12 @@ Setiap deploy menghentikan Pod lama sebelum Pod baru start, jadi aplikasi mati s
 
 Flyway berjalan saat aplikasi start. Rollback otomatis hanya mengganti image, sehingga versi lama berjalan di atas skema yang sudah dimigrasi.
 
-| Kejadian | Akibat pada versi lama |
+| Kejadian | Setelah rollback |
 |---|---|
-| Migrasi selesai, lalu aplikasi gagal | Tetap bisa start, karena Flyway mengabaikan migrasi yang lebih baru. Aman selama migrasinya hanya menambah tabel atau kolom |
-| Migrasi berhenti di tengah | Tidak bisa start. MariaDB tidak membatalkan DDL yang sudah jalan, dan Flyway menolak riwayat yang gagal. Database harus dipulihkan dari dump |
+| Migrasi selesai, lalu aplikasi gagal | Versi lama berjalan, karena Flyway mengabaikan migrasi yang lebih baru. Versi perbaikan bisa langsung di-deploy |
+| Migrasi berhenti di tengah | Versi lama tetap berjalan, tetapi sebagian perubahan skema sudah masuk karena MariaDB tidak membatalkan DDL. Versi perbaikan ditolak Flyway sampai database dipulihkan dari dump |
+
+Pada kedua kejadian, versi lama hanya aman kalau migrasinya sebatas menambah tabel atau kolom.
 
 Karena itu, tulis migrasi yang tetap bisa dipakai versi sebelumnya. Untuk menghapus atau mengganti nama kolom, pakai dua rilis: rilis pertama berhenti memakainya, rilis kedua menghapusnya.
 
