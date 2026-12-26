@@ -1,0 +1,10 @@
+# Image Solusi ERP production. Ditulis oleh CI dan dibaca Flux; jangan diedit manual.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: solusi-erp-image
+  namespace: solusi-erp
+data:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  revision: "0000000000000000000000000000000000000000"
+  run: "1"
