@@ -6,7 +6,8 @@ Use the platform-specific guide below. Dev setup is now kept inside the Windows/
 
 | File | Purpose |
 |---|---|
-| [VPS-FRESH-UBUNTU-SETUP.md](VPS-FRESH-UBUNTU-SETUP.md) | Fresh Ubuntu VPS deployment |
+| [K3S-PRODUCTION.md](K3S-PRODUCTION.md) | How production is deployed: CI, Flux, and k3s |
+| [VPS-FRESH-UBUNTU-SETUP.md](VPS-FRESH-UBUNTU-SETUP.md) | Fresh Ubuntu VPS deployment with systemd (no longer used by production) |
 | [DEV-SETUP-WINDOWS.md](DEV-SETUP-WINDOWS.md) | Windows development setup |
 | [DEV-SETUP-LINUX.md](DEV-SETUP-LINUX.md) | Linux development setup |
 

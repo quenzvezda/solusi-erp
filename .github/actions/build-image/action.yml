@@ -1,0 +1,24 @@
+name: Build image
+description: Build the ERP image and run it with production restrictions against MariaDB and MinIO
+inputs:
+  image:
+    description: Full image name with tag
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/start-minio
+
+    - shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        docker build \
+          --label "org.opencontainers.image.source=https://github.com/quenzvezda/solusi-erp" \
+          --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+          --tag "$IMAGE" .
+
+    - shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: bash scripts/ci/image-smoke.sh "$IMAGE"
