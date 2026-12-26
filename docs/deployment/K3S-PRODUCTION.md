@@ -36,13 +36,14 @@ Karena itu, tulis migrasi yang tetap bisa dipakai versi sebelumnya. Untuk mengha
 - Heap Java paling banyak separuh limit memori container (`-XX:MaxRAMPercentage=50`).
 - Konfigurasi lewat environment variable yang sama dengan [.env.example](../../.env.example).
 
-Coba di komputer lokal, dengan MinIO di `localhost:9000`:
+Coba di komputer lokal:
 
 ```bash
+docker compose --env-file .env.example up -d --wait storage
 docker build -t solusi-erp:local .
 bash scripts/ci/image-smoke.sh solusi-erp:local   # Linux; memakai port 8080 dan 3306
 ```
 
-## MinIO di CI
+## Object storage
 
-Image Docker dan binary resmi MinIO sudah tidak dibagikan. CI membangunnya dari source pada commit yang sama dengan versi production, lalu menyimpannya di cache ([start-minio.sh](../../scripts/ci/start-minio.sh)).
+CI memakai Versity Gateway dari service `storage` di [docker-compose.yml](../../docker-compose.yml), sama seperti di komputer developer. Production masih memakai MinIO sampai [rencana pemindahannya](STORAGE-MIGRATION.md) dijalankan. Keduanya diakses lewat API S3 dan environment variable `MINIO_*` yang sama.

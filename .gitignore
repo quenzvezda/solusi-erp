@@ -4,8 +4,7 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
-# Docker volumes (MinIO and MariaDB data)
-data/minio/
+# Docker volumes (object storage and MariaDB data)
 data/mariadb/
 data/
 

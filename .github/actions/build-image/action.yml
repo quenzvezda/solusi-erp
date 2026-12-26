@@ -1,5 +1,5 @@
 name: Build image
-description: Build the ERP image and run it with production restrictions against MariaDB and MinIO
+description: Build the ERP image and run it with production restrictions against MariaDB and object storage
 inputs:
   image:
     description: Full image name with tag
@@ -7,7 +7,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/start-minio
+    - shell: bash
+      run: docker compose --env-file .env.example up -d --wait storage
 
     - shell: bash
       env:
