@@ -5,6 +5,6 @@ metadata:
   name: solusi-erp-image
   namespace: solusi-erp
 data:
-  digest: sha256:6f0411fa0dcefd33683b3aac542ecba4b83d5a3d96fa1198272650910bb21b1d
-  revision: "f3ca9ffe4c24bffdbe5842e17d30bcbd3c051a1a"
-  run: "211"
+  digest: sha256:594bf76c2486af4983877f048d4ea05ec4ce8fc948d2269c2361bad4484252fc
+  revision: "c47fee306c606c47a6182fa9807262185a88968c"
+  run: "216"
