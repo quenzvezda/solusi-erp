@@ -1,0 +1,17 @@
+name: Start MinIO
+description: Build the pinned MinIO server from source (cached) and start it on port 9000
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.24'
+        cache: false
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/erp-minio
+        key: minio-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/ci/start-minio.sh') }}
+
+    - shell: bash
+      run: bash scripts/ci/start-minio.sh

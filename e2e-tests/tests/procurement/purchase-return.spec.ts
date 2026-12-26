@@ -11,6 +11,8 @@ const GOODS_RECEIPT_CODE = 'E2E-GR-RETURN-9601';
 const PURCHASE_ORDER_CODE = 'E2E-PO-RETURN-9202';
 const CONTAINER_A1 = 'E2E-CTN-A1';
 const CONTAINER_A2 = 'E2E-CTN-A2';
+// The form defaults to today, but the seed only opens accounting periods for May and June 2026.
+const RETURN_DATE = '2026-06-05';
 const LAPTOP = 'E2E-PRD-LAPTOP';
 const SERIAL_PRODUCT = 'E2E-PRD-SERIAL';
 const MOVED_SERIAL = 'E2E-SER-MOVED-001';
@@ -186,6 +188,7 @@ async function createConfirmedPurchaseReturnForReversal(page: Page, browser: Bro
     `/purchasing/purchase-returns/create-from-reference?goodsReceiptId=${GOODS_RECEIPT_ID}`
   );
   await expect(page.locator('#purchase-return-form')).toBeVisible();
+  await setFlatpickrDate(page, 'input[name="returnDate"]', RETURN_DATE);
   await page.locator('#header-reason').selectOption('QUALITY_ISSUE');
   await removeLineIfPresent(page, LAPTOP, '9102');
   await removeLineIfPresent(page, SERIAL_PRODUCT, '9102');
@@ -280,6 +283,7 @@ test.describe('Purchase Return Phase 1 flow', () => {
     await page.locator(`a[href*="/purchasing/purchase-returns/create-from-reference?goodsReceiptId=${GOODS_RECEIPT_ID}"]`).click();
 
     await expect(page.locator('#purchase-return-form')).toBeVisible();
+    await setFlatpickrDate(page, 'input[name="returnDate"]', RETURN_DATE);
     await page.locator('#header-reason').selectOption('OTHER');
 
     // Remove then restore the first source slice to prove selector exclusion is reversible.
@@ -350,6 +354,7 @@ test.describe('Purchase Return Phase 1 flow', () => {
       `/purchasing/purchase-returns/create-from-reference?goodsReceiptId=${GOODS_RECEIPT_ID}`
     );
     await expect(page.locator('#purchase-return-form')).toBeVisible();
+    await setFlatpickrDate(page, 'input[name="returnDate"]', RETURN_DATE);
     await page.locator('#header-reason').selectOption('QUALITY_ISSUE');
     await setAutoNumeric(
       page,
