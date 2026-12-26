@@ -354,6 +354,7 @@ test.describe('Purchase Return Phase 1 flow', () => {
       `/purchasing/purchase-returns/create-from-reference?goodsReceiptId=${GOODS_RECEIPT_ID}`
     );
     await expect(page.locator('#purchase-return-form')).toBeVisible();
+    await setFlatpickrDate(page, 'input[name="returnDate"]', RETURN_DATE);
     await page.locator('#header-reason').selectOption('QUALITY_ISSUE');
     await setAutoNumeric(
       page,
